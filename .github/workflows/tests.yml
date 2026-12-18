@@ -1,18 +1,21 @@
 name: tests
-on:
-  push:
-  pull_request:
+on: [push, pull_request]
 jobs:
-  test:
+  core:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install
-        run: |
-          pip install -r requirements.txt
-          pip install -r requirements-ml.txt --extra-index-url https://download.pytorch.org/whl/cpu
-      - name: Run tests (mock mode, no API keys)
-        run: python -m pytest -q
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q          # expect: all pass, 2 skipped (PyTorch and Chroma not installed)
+  with-pytorch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: pip install -r requirements-ml.txt --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+      - run: pip install chromadb
+      - run: python -m pytest -q          # expect: all pass, nothing skipped
