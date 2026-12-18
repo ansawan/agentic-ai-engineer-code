@@ -29,7 +29,8 @@ def test_ch09_spam():
 
 
 def test_ch10_pytorch_learns_line():
-    import torch
+    import pytest
+    torch = pytest.importorskip("torch")   # optional: requirements-ml.txt
     model = load("ch10_pytorch/tiny_net.py").train(epochs=400)
     assert abs(model(torch.tensor([[3.0]])).item() - 7) < 0.6
 
