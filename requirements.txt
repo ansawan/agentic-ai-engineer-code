@@ -1,5 +1,5 @@
 # Tested with Python 3.12 on 2026-12-18 - pinned versions
-# Optional: sentence-transformers (real embeddings), langfuse (tracing), playwright (browser automation)
+# Optional extras: see requirements-ml.txt (PyTorch, Chapter 10) and the README for sentence-transformers, chromadb, transformers, playwright, langfuse
 anthropic==2.22.0
 openai==3.73.0
 pydantic==2.14.4
@@ -8,7 +8,6 @@ requests==2.34.2
 pandas==3.1.2
 numpy==2.5.5
 scikit-learn==1.10.0
-torch==2.16.0
 rank-bm25==0.2.2
 langgraph==1.3.4
 mcp[cli]==2.3.0

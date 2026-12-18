@@ -7,14 +7,27 @@ Every code sample in the book that says `# runnable version with all helpers: co
 ## Quick start
 
 ```bash
+# needs Python 3.12+ (python3 --version) and Git; Windows users: run inside WSL (see the book's setup section)
 git clone https://github.com/ansawan/agentic-ai-engineer-code.git
 cd agentic-ai-engineer-code
-uv venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
-uv pip install -r requirements.txt           # or: pip install -r requirements.txt
+uv venv -p 3.12 && source .venv/bin/activate   # or: python3 -m venv .venv
+uv pip install -r requirements.txt             # core: small and quick
+uv pip install -r requirements-ml.txt          # optional, Chapter 10 only (PyTorch, 1-2 GB)
 cp .env.example .env                         # optional: add an API key
-python -m pytest -q                          # 29 tests, all chapters and capstones
+python -m pytest -q                          # 29 tests (the PyTorch test is skipped if you skip requirements-ml.txt)
 python ch25_rag/rag.py "How many days can I work from home?"
 ```
+
+Expected result: `29 passed` (or `28 passed, 1 skipped` without PyTorch).
+
+## Optional extras used in the book
+| Package | Used in | Install |
+|---|---|---|
+| sentence-transformers | real embeddings (Ch 16, 25) | `pip install sentence-transformers` |
+| chromadb | the Chroma version of RAG shown in the book (Ch 25) | `pip install chromadb` |
+| transformers | Hugging Face pipelines (Ch 11) | `pip install transformers` |
+| playwright | browser automation (Ch 40) | `pip install playwright && playwright install` |
+| langfuse | real tracing (Ch 42) | `pip install langfuse` |
 
 ## Three modes, chosen automatically
 
@@ -72,7 +85,11 @@ mcp dev ch30_mcp_server/server.py        # open it in the MCP Inspector
 
 ## Testing status
 
-All 29 tests and all example scripts pass in mock mode with the pinned versions in `requirements.txt` (Python 3.12, December 2026). Real-API runs depend on your key, your model choice and provider changes, so check the provider documentation if a call fails.
+Tests run automatically on GitHub Actions on every push. All 29 tests and all example scripts pass in mock mode with the pinned versions in `requirements.txt` (Python 3.12, December 2026). Real-API runs depend on your key, your model choice and provider changes, so check the provider documentation if a call fails.
+
+## Versions
+
+`v1.0` matches the book's Version 1.0 (January 2027). Changes are listed in CHANGELOG.md.
 
 ## License and feedback
 
