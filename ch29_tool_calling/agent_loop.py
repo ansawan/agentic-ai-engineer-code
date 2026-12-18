@@ -1,7 +1,7 @@
 """Chapter 29: the tool-calling loop. Run: python ch29_tool_calling/agent_loop.py "Where is my order A-10293?" """
 import json, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1]))
-from common.llm import get_client, ANTHROPIC_MODEL as MODEL
+from common.llm import get_client, ANTHROPIC_MODEL as MODEL, text_of
 
 ORDERS = {"A-10293": {"status": "shipped", "eta": "2 days"}}
 
@@ -31,7 +31,7 @@ def run(question: str, max_steps: int = 5) -> str:
         resp = client.messages.create(model=MODEL, max_tokens=800, tools=tools, messages=messages)
         messages.append({"role": "assistant", "content": resp.content})
         if resp.stop_reason != "tool_use":
-            return resp.content[0].text
+            return text_of(resp)
         results = []
         for block in resp.content:
             if block.type == "tool_use":
