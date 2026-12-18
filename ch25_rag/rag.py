@@ -42,7 +42,7 @@ If the answer is not in the documents, say "I don't know based on the handbook."
 def ask(question, index=None):
     index = index or Index(load_chunks())
     hits = index.search(question)
-    return chat(build_prompt(question, hits), temperature=0), hits
+    return chat(build_prompt(question, hits)), hits
 
 
 if __name__ == "__main__":

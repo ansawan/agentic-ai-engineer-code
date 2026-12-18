@@ -1,12 +1,12 @@
 """Run: python ch04_python/main.py"""
-import asyncio, json, sys, pathlib
+import asyncio, json, sys, pathlib, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from app.tools import shipping_cost, ChatMemory, word_count
 
 orders = [{"id": 1, "item": "headphones", "total": 49}, {"id": 2, "item": "keyboard", "total": 89}]
 for o in orders:
     print("Order", o["id"], "shipping:", shipping_cost(o["total"]))
-print("Big items:", [o["item"] for o in orders if o["total"] > 50])     # exercise 2 -> ['keyboard']
+print("Big items:", [o["item"] for o in orders if o["total"] > 50])     # exercise 2 (a filter, not the shipping rule) -> ['keyboard']
 
 mem = ChatMemory(limit=2)
 for t in ["hi", "how are you", "tell me about RAG"]:
@@ -14,9 +14,11 @@ for t in ["hi", "how are you", "tell me about RAG"]:
 print("Memory keeps:", mem.messages)
 print(word_count("the cat and the hat"))
 
-pathlib.Path("config.json").write_text(json.dumps({"model": "claude", "temperature": 0.2}, indent=2))
-print("Loaded:", json.loads(pathlib.Path("config.json").read_text())["model"])
-pathlib.Path("config.json").unlink()
+# write and read a file inside a temporary folder, so no real config.json is ever overwritten or deleted
+with tempfile.TemporaryDirectory() as tmp:
+    cfg = pathlib.Path(tmp) / "config.json"
+    cfg.write_text(json.dumps({"model": "claude", "max_tokens": 500}, indent=2))
+    print("Loaded:", json.loads(cfg.read_text())["model"])
 
 
 async def fake_llm_call(i):

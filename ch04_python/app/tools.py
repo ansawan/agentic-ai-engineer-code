@@ -2,7 +2,7 @@
 
 
 def shipping_cost(total: float, country: str = "PK") -> float:
-    """Return the shipping cost for an order total and country."""
+    """Return the shipping cost for an order total and country. Orders of 50 or more ship free."""
     if total >= 50:
         return 0.0
     return 5.0 if country == "PK" else 12.0
@@ -25,6 +25,8 @@ class ChatMemory:
     """Keeps only the last `limit` messages."""
 
     def __init__(self, limit: int = 10):
+        if not isinstance(limit, int) or limit < 1:
+            raise ValueError("limit must be a positive whole number")   # [-0:] would keep everything
         self.messages: list[dict] = []
         self.limit = limit
 

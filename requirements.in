@@ -6,7 +6,6 @@ requests
 pandas
 numpy
 scikit-learn
-torch
 rank_bm25
 langgraph
 mcp[cli]

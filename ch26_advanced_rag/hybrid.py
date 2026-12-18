@@ -29,7 +29,8 @@ def hybrid_search(query, docs=DOCS, k=3):
 
 
 def rerank(query, candidates):
-    """Placeholder reranker: word overlap. Swap in a cross-encoder or a reranking API in production."""
+    """BASELINE reranker: plain word overlap, to show where reranking fits. It is not a real reranker:
+    swap in a cross-encoder or a reranking API in production."""
     q = set(query.lower().split())
     return sorted(candidates, key=lambda c: -len(q & set(c.lower().split())))
 

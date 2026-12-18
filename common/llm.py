@@ -1,30 +1,66 @@
 """Shared LLM helpers for the companion code.
 
-Every example works in three modes, chosen automatically:
-  1. ANTHROPIC_API_KEY set           -> real Claude models (Anthropic SDK)
-  2. OPENAI_API_KEY or LLM_BASE_URL  -> any OpenAI-compatible API (OpenAI, Ollama, ...)
-  3. nothing set                     -> MOCK mode: deterministic fake answers, no internet, no cost
+Choose a backend with LLM_MODE (anthropic | openai | local | mock). If LLM_MODE is not set:
+  1. ANTHROPIC_API_KEY set  -> real Claude models (Anthropic SDK)
+  2. OPENAI_API_KEY set     -> the official OpenAI API (OPENAI_BASE_URL only if you set it on purpose)
+  3. LOCAL_BASE_URL set     -> a local OpenAI-compatible server such as Ollama (dummy key, never your real key)
+  4. nothing set            -> MOCK mode: fixed fake answers, no internet, no cost
 
-Mock mode lets you run and test every example while learning. Answers are simple
-on purpose; switch to a real key to see real model behaviour.
+Mock mode tests parsing and control flow only. It cannot show retrieval quality, judge
+calibration, real usage or latency. Every script prints the backend it really used.
+
+Sampling: some current models (for example claude-sonnet-5-5) reject temperature, top_p
+and top_k with an HTTP 400 error. So the helpers send a temperature only when you pass one
+AND the backend accepts it. Check the model's docs page on release day.
 """
 from __future__ import annotations
 import json, os, re
 from dataclasses import dataclass, field
-from dotenv import load_dotenv
 
-load_dotenv()
+# Tests set COMPANION_TEST_MODE=1 before import: no .env is read and only mock mode is allowed.
+TEST_MODE = os.getenv("COMPANION_TEST_MODE") == "1"
+if not TEST_MODE:
+    from dotenv import load_dotenv
+    load_dotenv()
 
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")   # check docs.claude.com for current model names
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+LOCAL_MODEL = os.getenv("LOCAL_MODEL", "llama3.2")
+LOCAL_BASE_URL = os.getenv("LOCAL_BASE_URL", "http://localhost:11434/v1")
+# Anthropic models that accept sampling controls: opt in with ANTHROPIC_SAMPLING=1 after checking the docs.
+ANTHROPIC_SAMPLING = os.getenv("ANTHROPIC_SAMPLING") == "1"
+MODES = ("anthropic", "openai", "local", "mock")
 
 
 def mode() -> str:
+    """The backend that will actually be used."""
+    if TEST_MODE:
+        return "mock"
+    chosen = os.getenv("LLM_MODE", "").strip().lower()
+    if chosen:
+        if chosen not in MODES:
+            raise ValueError(f"LLM_MODE must be one of {MODES}, got {chosen!r}")
+        return chosen
     if os.getenv("ANTHROPIC_API_KEY"):
         return "anthropic"
-    if os.getenv("OPENAI_API_KEY") or os.getenv("LLM_BASE_URL"):
+    if os.getenv("OPENAI_API_KEY"):
         return "openai"
+    if os.getenv("LOCAL_BASE_URL"):
+        return "local"
     return "mock"
+
+
+def model_name() -> str:
+    return {"anthropic": ANTHROPIC_MODEL, "openai": OPENAI_MODEL, "local": LOCAL_MODEL}.get(mode(), "mock")
+
+
+def sampling(temperature: float | None) -> dict:
+    """Return {'temperature': t} only when the caller asked for it and the backend accepts it."""
+    if temperature is None:
+        return {}
+    if mode() == "anthropic" and not ANTHROPIC_SAMPLING:
+        return {}                      # current Claude models may reject it with HTTP 400
+    return {"temperature": temperature}
 
 
 # ---------------------------------------------------------------- mock objects
@@ -169,6 +205,71 @@ def mock_text(prompt: str, system: str = "") -> str:
     return "(mock answer) " + " ".join(prompt.split()[-25:])
 
 
+
+# ---------------------------------------------------------------- OpenAI-compatible adapter
+# Gives OpenAI and local servers the same client.messages.create(...) shape as the Anthropic SDK,
+# including simple tool use, so every example runs unchanged on any backend.
+class OpenAIMessages:
+    def __init__(self, local: bool):
+        from openai import OpenAI
+        if local:
+            # a local server: dummy key, so a real key is never sent to an arbitrary URL
+            self.client = OpenAI(base_url=LOCAL_BASE_URL, api_key=os.getenv("LOCAL_API_KEY", "local-dummy-key"))
+            self.model = LOCAL_MODEL
+        else:
+            self.client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], base_url=os.getenv("OPENAI_BASE_URL") or None)
+            self.model = OPENAI_MODEL
+
+    @staticmethod
+    def _convert(messages, system):
+        out = [{"role": "system", "content": system}] if system else []
+        for m in messages:
+            c = m["content"]
+            if isinstance(c, str):
+                out.append({"role": m["role"], "content": c}); continue
+            texts, calls = [], []
+            for b in c:
+                t = b.get("type") if isinstance(b, dict) else getattr(b, "type", "")
+                if t == "tool_result":
+                    out.append({"role": "tool", "tool_call_id": b["tool_use_id"], "content": str(b.get("content", ""))})
+                elif t == "tool_use":
+                    calls.append({"id": b.id, "type": "function",
+                                  "function": {"name": b.name, "arguments": json.dumps(b.input)}})
+                elif t == "text":
+                    texts.append(b["text"] if isinstance(b, dict) else b.text)
+            if texts or calls:
+                msg = {"role": m["role"], "content": "".join(texts) or None}
+                if calls:
+                    msg["tool_calls"] = calls
+                out.append(msg)
+        return out
+
+    def create(self, model=None, max_tokens=512, messages=None, system=None, tools=None, temperature=None, **kw):
+        args = dict(model=self.model, max_tokens=max_tokens, messages=self._convert(messages or [], system))
+        if temperature is not None:
+            args["temperature"] = temperature
+        if tools:
+            args["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
+                              "parameters": t.get("input_schema", {"type": "object"})}} for t in tools]
+        r = self.client.chat.completions.create(**args)
+        ch = r.choices[0]
+        blocks = [Block(type="text", text=ch.message.content)] if ch.message.content else []
+        for tc in ch.message.tool_calls or []:
+            blocks.append(Block(type="tool_use", id=tc.id, name=tc.function.name,
+                                input=json.loads(tc.function.arguments or "{}")))
+        stop = {"tool_calls": "tool_use", "length": "max_tokens"}.get(ch.finish_reason, "end_turn")
+        u = r.usage
+        return Response(blocks, stop, Usage(getattr(u, "prompt_tokens", 0), getattr(u, "completion_tokens", 0)))
+
+    def stream(self, **kw):
+        return _MockStream(text_of(self.create(**kw)))      # simple: one request, then yield words
+
+
+class OpenAIClient:
+    def __init__(self, local: bool):
+        self.messages = OpenAIMessages(local)
+
+
 # ---------------------------------------------------------------- public helpers
 def text_of(resp) -> str:
     """Join every text block in a reply (a reply can also hold thinking or tool_use blocks)."""
@@ -176,31 +277,27 @@ def text_of(resp) -> str:
 
 
 def get_client():
-    """Returns an Anthropic-style client: the real SDK, or the mock."""
-    if mode() == "anthropic":
+    """Returns a client with the Anthropic SDK's messages.create shape, for the backend mode() picked."""
+    m = mode()
+    if m == "anthropic":
         import anthropic
         return anthropic.Anthropic()
+    if m in ("openai", "local"):
+        return OpenAIClient(local=(m == "local"))
     return MockClient()
 
 
-def chat(prompt: str, system: str | None = None, max_tokens: int = 600, temperature: float = 0.2) -> str:
-    """One simple call that works in all three modes."""
-    m = mode()
-    if m == "anthropic":
-        r = get_client().messages.create(model=ANTHROPIC_MODEL, max_tokens=max_tokens, temperature=temperature,
-                                         system=system or "", messages=[{"role": "user", "content": prompt}])
-        return text_of(r)
-    if m == "openai":
-        from openai import OpenAI
-        client = OpenAI(base_url=os.getenv("LLM_BASE_URL") or None, api_key=os.getenv("OPENAI_API_KEY", "ollama"))
-        msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
-        r = client.chat.completions.create(model=OPENAI_MODEL, messages=msgs, max_tokens=max_tokens, temperature=temperature)
-        return r.choices[0].message.content
-    return mock_text(prompt, system or "")
+def chat(prompt: str, system: str | None = None, max_tokens: int = 600, temperature: float | None = None) -> str:
+    """One simple call that works on every backend. Pass temperature only if your model supports it."""
+    r = get_client().messages.create(model=model_name(), max_tokens=max_tokens, messages=[{"role": "user", "content": prompt}],
+                                     **({"system": system} if system else {}), **sampling(temperature))
+    if getattr(r, "stop_reason", "") == "max_tokens":
+        raise RuntimeError("Reply was cut off at max_tokens: raise the limit or shorten the task.")
+    return text_of(r)
 
 
-def chat_json(prompt: str, **kw) -> dict:
-    """Ask for JSON and parse it, tolerating ```json fences."""
+def chat_json(prompt: str, **kw):
+    """Ask for JSON and parse it, tolerating ```json fences. Validate the result with Pydantic after this."""
     text = chat(prompt, **kw).strip()
     text = re.sub(r"^```(?:json)?|```$", "", text, flags=re.M).strip()
     return json.loads(text)

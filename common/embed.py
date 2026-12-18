@@ -25,6 +25,11 @@ def _hash_embed(texts):
     return vecs / np.maximum(norms, 1e-9)
 
 
+def backend() -> str:
+    embed(["warm up"])
+    return "sentence-transformers all-MiniLM-L6-v2" if _model else "hashing fallback (words, not meaning)"
+
+
 def embed(texts: list[str]) -> np.ndarray:
     """Returns normalised vectors (so dot product = cosine similarity)."""
     global _model
@@ -32,8 +37,10 @@ def embed(texts: list[str]) -> np.ndarray:
         try:
             from sentence_transformers import SentenceTransformer
             _model = SentenceTransformer("all-MiniLM-L6-v2")
-        except Exception:
+        except Exception as e:
             _model = False
+            print(f"[embed] Real embeddings unavailable ({type(e).__name__}); using the HASHING fallback, "
+                  "which matches shared words, not meaning.", flush=True)
     if _model:
         return np.asarray(_model.encode(texts, normalize_embeddings=True), dtype=np.float32)
     return _hash_embed(texts)

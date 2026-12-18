@@ -2,7 +2,7 @@
 Run: python ch24_llm_apis/first_call.py          (mock mode without a key)"""
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1]))
-from common.llm import get_client, ANTHROPIC_MODEL as MODEL, mode, text_of
+from common.llm import get_client, model_name, mode, text_of
 
 PRICES = {"in": 3.00, "out": 15.00}    # example dollars per million tokens: check the real pricing page
 
@@ -12,10 +12,12 @@ def cost(usage) -> float:
 
 
 client = get_client()
+MODEL = model_name()
 resp = client.messages.create(model=MODEL, max_tokens=300, system="You are a concise teacher for beginners.",
                               messages=[{"role": "user", "content": "Explain an API in two sentences."}])
-print(f"[{mode()} mode]", text_of(resp))
-print("tokens:", resp.usage.input_tokens, resp.usage.output_tokens, f"cost ${cost(resp.usage):.6f}")
+print(f"[backend: {mode()} · model: {MODEL}]", text_of(resp))
+label = "SIMULATED (mock tokens, no money spent)" if mode() == "mock" else "estimate at the example prices"
+print("tokens:", resp.usage.input_tokens, resp.usage.output_tokens, f"cost ${cost(resp.usage):.6f} ({label})")
 
 # streaming: text appears piece by piece
 with client.messages.stream(model=MODEL, max_tokens=200,
