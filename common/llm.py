@@ -93,7 +93,7 @@ class MockMessages:
         return Response([Block(type="text", text=text)], "end_turn", Usage(_tokens(prompt + (system or "")), _tokens(text)))
 
     def stream(self, **kw):
-        return _MockStream(self.create(**kw).content[0].text)
+        return _MockStream(text_of(self.create(**kw)))
 
 
 class _MockStream:
@@ -170,6 +170,11 @@ def mock_text(prompt: str, system: str = "") -> str:
 
 
 # ---------------------------------------------------------------- public helpers
+def text_of(resp) -> str:
+    """Join every text block in a reply (a reply can also hold thinking or tool_use blocks)."""
+    return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+
+
 def get_client():
     """Returns an Anthropic-style client: the real SDK, or the mock."""
     if mode() == "anthropic":
@@ -184,7 +189,7 @@ def chat(prompt: str, system: str | None = None, max_tokens: int = 600, temperat
     if m == "anthropic":
         r = get_client().messages.create(model=ANTHROPIC_MODEL, max_tokens=max_tokens, temperature=temperature,
                                          system=system or "", messages=[{"role": "user", "content": prompt}])
-        return r.content[0].text
+        return text_of(r)
     if m == "openai":
         from openai import OpenAI
         client = OpenAI(base_url=os.getenv("LLM_BASE_URL") or None, api_key=os.getenv("OPENAI_API_KEY", "ollama"))
