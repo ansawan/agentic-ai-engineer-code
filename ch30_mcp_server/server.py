@@ -1,7 +1,7 @@
 """Chapter 30: a small MCP server. Run: python ch30_mcp_server/server.py   (stdio)
 Connect in Claude Code:  claude mcp add notes -- python /full/path/ch30_mcp_server/server.py
 Inspect it:              mcp dev ch30_mcp_server/server.py"""
-from mcp.server.mcpserver import MCPServer      # MCP Python SDK 2.x (was FastMCP in 1.x)
+from mcp.server import MCPServer      # MCP Python SDK 2.x (was FastMCP in 1.x)
 
 mcp = MCPServer("notes")
 NOTES: dict[str, str] = {}
