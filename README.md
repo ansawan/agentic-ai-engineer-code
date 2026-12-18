@@ -63,7 +63,7 @@ mcp dev ch30_mcp_server/server.py        # open it in the MCP Inspector
 ## Troubleshooting
 
 - **`ModuleNotFoundError`**: activate the virtual environment, then reinstall requirements.
-- **`No module named 'mcp.server.fastmcp'`**: you have MCP SDK 2.x; the class is now `MCPServer` (this repo already uses it).
+- **`No module named 'mcp.server.fastmcp'`**: you have MCP SDK 2.x; use `from mcp.server import MCPServer` (this repo already does).
 - **401 / authentication error**: the API key in `.env` is wrong or expired.
 - **429 rate limit**: wait and retry; production code uses backoff (see `ch33_reliable_automation`).
 - **Model not found**: set `ANTHROPIC_MODEL` or `OPENAI_MODEL` to a model name that exists today.
